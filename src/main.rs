@@ -341,5 +341,15 @@ impl Render for DateInputDialog {
             window,
             cx,
         );
+
+        // TUTORIAL: Building UI with Elements
+        // ------------------------------------------
+        // GPUI uses a builder pattern for constructing UI elements. Key concepts:
+        //
+        // 1. div() creates a basic container element (like a <div> in HTML)
+        // 2. Methods can be chained to configure the element (flex, bg, p_6, etc)
+        // 3. .child() adds child elements (can be called multiple times)
+        // 4. Style methods follow CSS-like naming conventions (flex, flex_col, gap, padding, etc)
+        //
     }
 }
