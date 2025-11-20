@@ -1,0 +1,345 @@
+// GPUI Biorhythms Application
+// ===========================
+// This application calculates and displays biorhythm cycles based on a user's birthdate.
+//
+// TUTORIAL: GPUI Fundamentals
+// --------------------------
+// GPUI is a GPU-accelerated UI framework for Rust that combines immediate and retained mode
+// rendering.
+// Key concepts demonstrated in this application:
+//
+// 1. ENTITIES & VIEWS: Structs that implement `Render` trait become views
+// 2. CONTEXT: `Context<T>` provides access to app state and entity-specific methods
+// 3. ELEMENTS: Buildingblocks of UI that implement `IntoElement` trait
+// 4. RENDERING: The `render()` method describes what the UI should look like each frame
+// 5. WINDOW MANAGEMENT: Creating and managing multiple windows with WindowHandle
+// 6. EVNET HANDLING: Mouse, keyboard and action handlers for interactivity
+
+use gpui::prelude::*; // Import common GPUI traits like Render, IntoElement
+use gpui::*; // Import GPUI types and functions
+use std::time::Instant; // Used for tracking cursor blink timing
+
+// =======================================================================================
+// ACTIONS
+// =======================================================================================
+//
+// TUTORIAL: Actions in GPUI
+// --------------------------
+// Actions are user-triggered commands that can be invoked via keyboard shortcuts or menus.
+// They provide a type-safe way to handle user input that's decoupled from specific UI elements.
+//
+// Key Concepts:
+// - actions!() macro: Defines action types in a namespace
+// - Action handlers: Functions that take the action and a context
+// - Key bindings: Map keyboard shortcuts to actions
+// - on_action(): Attach action handlers to views
+//
+// Define the Quit action in the "biorhythm" namespace
+// This creates a zero-sized type that can be used as an action
+actions!(biorhythm, [Quit]);
+
+// Actions handler for the Quit action
+// Takes a reference to the action (often unused) and mutable app context
+fn quit(_: &Quit, cx: &mut App) {
+    cx.quit(); // Terminate the application gracefully
+}
+
+// =======================================================================================
+// BIORHYTHM CALCULATIONS
+// =======================================================================================
+
+fn calculate_biorhythm(days_since_birth: i32, cycle_length: f64) -> f64 {
+    let angle = 2.0 * std::f64::consts::PI * (days_since_birth as f64) / cycle_length;
+    angle.sin()
+}
+
+fn days_between_dates(year: i32, month: u32, day: u32) -> i32 {
+    // Simplified calculation
+    let birth_days = year * 365 + (month as i32) * 30 + day as i32;
+    let current_year = 2025;
+    let current_month = 11;
+    let current_day = 20;
+    let current_days = current_year * 365 + current_month * 30 + current_day;
+    current_days - birth_days
+}
+
+// =======================================================================================
+// DATE INPUT DIALOG
+// =======================================================================================
+//
+// TUTORIAL: Entity State and View Management
+// ------------------------------------------
+// This struct represents the state for our date input dialog. In GPUI:
+// - Any struct can become a view by implementing the `Render` trait
+// - The struct holds all the state needed to render and interact with the view
+// - State changes trigger re-renders via `cx.notify()`
+// - FocusHandle allows tracking which input field has keyboard focus
+
+struct DateInputDialog {
+    // Input field values - stored as Strings for easy editing
+    year: String,
+    month: String,
+    day: String,
+
+    // Application state
+    is_initial: bool, // Track if this is the first dialog (affects Cancel button behavior)
+    chart_window: Option<WindowHandle<BiorhythmChart>>, // Handle to update the chart window
+
+    // TUTORIAL: Focus Management
+    // FocusHandle is GPUI's way of tracking keyboard focus. Each input field gets its own handle.
+    // Use track_focus() to associate a handle with an element and focus() to move focus.
+    year_focus: FocusHandle,
+    month_focus: FocusHandle,
+    day_focus: FocusHandle,
+
+    // UI state
+    validation_error: Option<String>, // Holds error message if validation fails
+
+    // Cursor positions for each field (character index where caret appears)
+    year_cursor: usize,
+    month_cursor: usize,
+    day_cursor: usize,
+
+    // TUTORIAL: Cursor Blinking Implementation
+    // To create a blinking caret, we track when it started and use elapsed time
+    // to toggle visibility every 500ms.
+    caret_visible: bool, // Current visibility state (unused but kept for clarity)
+    last_blink: Instant, // Timestamp when blinking started - used to calculate visibility
+}
+
+impl DateInputDialog {
+    // TUTORIAL: Entity Constructor Pattern
+    // ------------------------------------
+    // The constructor takes a Context<Self> which provides access to GPUI functionality.
+    // Common pattern: Create FocusHandles via cx.focus_handle() during initialization.
+    fn new(
+        is_initial: bool,
+        chart_window: Option<WindowHandle<BiorhythmChart>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            // Initialize with default values
+            year: String::from("1990"),
+            month: String::from("01"),
+            day: String::from("01"),
+            is_initial,
+            chart_window,
+
+            // Create focus handles - each input field needs its own handle
+            // to track and manage keyboard focus independently.
+            year_focus: cx.focus_handle(),
+            month_focus: cx.focus_handle(),
+            day_focus: cx.focus_handle(),
+
+            validation_error: None,
+
+            // Position cursors at the end of each default value
+            year_cursor: 4,  // After "1990"
+            month_cursor: 2, // After "01"
+            day_cursor: 2,   // After "01"
+
+            caret_visible: true,
+            last_blink: Instant::now(), // Start the blink timer
+        }
+    }
+
+    fn validate_date(&mut self) -> bool {
+        // Parse the date values
+        let year = match self.year.parse::<i32>() {
+            Ok(y) => y,
+            Err(_) => {
+                self.validation_error = Some("Year must be a valid number".to_string());
+                return false;
+            }
+        };
+
+        let month = match self.month.parse::<u32>() {
+            Ok(m) => m,
+            Err(_) => {
+                self.validation_error = Some("Month must be a valid number".to_string());
+                return false;
+            }
+        };
+
+        let day = match self.day.parse::<u32>() {
+            Ok(d) => d,
+            Err(_) => {
+                self.validation_error = Some("Day must be a valid number".to_string());
+                return false;
+            }
+        };
+
+        // Validate ranges
+        if year < 1900 || year > 2100 {
+            self.validation_error = Some("Year must be between 1900 and 2100".to_string());
+            return false;
+        }
+
+        if month < 1 || month > 12 {
+            self.validation_error = Some("Month must be between 1 and 12".to_string());
+            return false;
+        }
+
+        if day < 1 || day > 31 {
+            self.validation_error = Some("Day must be between 1 and 31".to_string());
+            return false;
+        }
+
+        // Additional validation for days in month
+        let max_days = match month {
+            2 => {
+                // Leap year check
+                if (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0) {
+                    29
+                } else {
+                    28
+                }
+            }
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        };
+
+        if day > max_days {
+            self.validation_error = Some(format!(
+                "Invalid day for month {}. Max is {}.",
+                month, max_days
+            ));
+            return false;
+        }
+
+        self.validation_error = None; // Clear any previous errors
+        true
+    }
+
+    fn submit_date(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Validate the date
+        if !self.validate_date() {
+            // Parse the validated date
+            let year = self.year.parse::<i32>().unwrap();
+            let month = self.month.parse::<u32>().unwrap();
+            let day = self.day.parse::<u32>().unwrap();
+
+            // Update the chart window with the new birthdate
+            if let Some(chart_window) = &self.chart_window {
+                chart_window
+                    .update(cx, |chart, _window, cx| {
+                        chart.update_birthdate(year, month, day, cx);
+                    })
+                    .ok();
+            }
+
+            // Close the dialog window - the chart window will automatically gain focus
+            window.remove_window();
+        } else {
+            // Re-render to show validation error
+            cx.notify();
+        }
+    }
+
+    fn on_ok_clicked(&mut self, _: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.submit_date(window, cx);
+    }
+
+    fn on_cancel_clicked(&mut self, _: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_initial {
+            // If this is the initial dialog and user cancels, quit the app
+            cx.quit();
+        } else {
+            // Close the dialog window - the chart window will automatically gain focus
+            window.remove_window();
+        }
+    }
+}
+
+// TUTORIAL: The Render Trait
+// ------------------------------------------
+// Implementing Render makes your struct a view that GPUI can display.
+// the render() method is called every time the view needs to be redrawn:
+// - When cx.notify() is called
+// - When window events occur (resize, focus, etc.)
+// - When parent views re-render
+//
+// Key Principles:
+// - Describe what the UI should look like RIGHT NOW based on current state
+// - Don't mutate state in render() (except for derived calculations)
+// - Return elements that implement IntoElement
+// - GPUI compares old and new descriptions and updates only what changed
+
+impl Render for DateInputDialog {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // TUTORIAL: Implementing Cursor Blink Animation
+        // ---------------------------------------------
+        // To create a blinking cursor that toggles every 500ms:
+        //
+        // 1. Calculate elapsed time since last_blink occurred
+        // 2. Divide by blink interval (500ms) and check if result is even/odd
+        //      - elapsed_ms / 500 gives number of completed 500ms periods
+        //      - % 2 gives 0 (even) or 1 (odd)
+        //      - When even, caret is visible; when odd (1), caret is hidden
+        //
+        // Example timeline:
+        // 0-499ms:    elapsed/500 = 0, 0%2 = 0 -> visible
+        // 500-999ms:  elapsed/500 = 1, 1%2 = 1 -> hidden
+        // 1000-1499ms: elapsed/500 = 2, 2%2 = 0 -> visible
+        let elapsed_ms = self.last_blink.elapsed().as_millis();
+        let caret_visible = (elapsed_ms / 500) % 2 == 0;
+
+        // TUTORIAL: Continuous Animation with on_next_frame()
+        // ---------------------------------------------------
+        // Problem: The render method only runs when something triggers it (events, notify, etc)
+        // Solution: Schedule a notification for the next frame to create a continuous render loop
+        //
+        // on_next_frame() schedules a callback to run on the next animation frame (similar to
+        // requestAnimationFrame in web browsers). This ensures our caret continues blinking
+        // even when the user isn't interacting with the dialog.
+        //
+        // Without this, the caret would only blink when the user types or moves focus!
+        cx.on_next_frame(
+            window,
+            |_this: &mut DateInputDialog,
+             _window: &mut Window,
+             cx: &mut Context<DateInputDialog>| {
+                cx.notify(); // Trigger a re-render on the next frame
+            },
+        );
+
+        let year_value = self.year.clone();
+        let month_value = self.month.clone();
+        let day_value = self.day.clone();
+        let year_focus = self.year_focus.clone();
+        let month_focus = self.month_focus.clone();
+        let day_focus = self.day_focus.clone();
+        let year_cursor = self.year_cursor;
+        let month_cursor = self.month_cursor;
+        let day_cursor = self.day_cursor;
+
+        // Create the input fields using our helper method
+        let year_field = self.editable_input_field(
+            "Year",
+            &year_focus,
+            &year_value,
+            year_cursor,
+            caret_visible,
+            window,
+            cx,
+        );
+        let month_field = self.editable_input_field(
+            "Month",
+            &month_focus,
+            &month_value,
+            month_cursor,
+            caret_visible,
+            window,
+            cx,
+        );
+        let day_field = self.editable_input_field(
+            "Day",
+            &day_focus,
+            &day_value,
+            day_cursor,
+            caret_visible,
+            window,
+            cx,
+        );
+    }
+}
