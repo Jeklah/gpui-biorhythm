@@ -350,6 +350,166 @@ impl Render for DateInputDialog {
         // 2. Methods can be chained to configure the element (flex, bg, p_6, etc)
         // 3. .child() adds child elements (can be called multiple times)
         // 4. Style methods follow CSS-like naming conventions (flex, flex_col, gap, padding, etc)
+        // 5. Event handlers are attached with .on_* methods
         //
+        // Flexbox layout:
+        // - .flex(): Enables flexbox layout
+        // - .flex_col(): Arranges children in a column
+        // - .gap_4(): Adds spacing between children
+        // - .size_full(): Makes element fill available space
+        div()
+            .flex() // Enabled flexbox layout
+            .flex_col() // Stack children vertically
+            .size_full() // Fill the window
+            .bg(rgb(0xF5F5F5)) // Light gray background
+            .p_6() // Padding on all sides (6 units)
+            .gap_4() // Space between children (4 units)
+            // TUTORIAL: Key contexts and actions
+            // ------------------------------------------
+            // key_context() defines a scope for keyboard shortcuts. Actions bound within
+            // this context will only work when this view or its children have focus.
+            .key_context("DateInputDialog")
+            // TUTORIAL: Action Handlers with cx.listener()
+            // ------------------------------------------
+            // cx.listener() creates a hanlder that has access to the view's state (this).
+            // The handler sighnature is: | this: &mut Self, action: &Action, window, cx|
+            // This is the primary way to respond to actions in GPUI.
+            .on_action(cx.listener(|_this, _action: &Quit, _window, cx| {
+                cx.quit(); // Quit the app when Quit action is triggered
+            }))
+            .child(
+                div()
+                    .text_size(px(16.0))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(0x000000))
+                    .child("Enter your Birthdate"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(year_field)
+                    .child(month_field)
+                    .child(day_field),
+            )
+            .when_some(self.validation_error.clone(), |el, error| {
+                el.child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(rgb(0xCC0000))
+                        .child(error),
+                )
+            })
+            .child(
+                div().flex().gap_3().justify_end().w_full().child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .px_6()
+                        .h(px(32.0))
+                        .bg(rgb(0xFFFFFF))
+                        .text_color(rgb(0x000000))
+                        .text_size(px(13.0))
+                        .rounded(px(6.0))
+                        .border_1()
+                        .border_color(rgb(0xB8B8B8))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgb(0xF8F8F8)))
+                        .on_mouse_up(MouseButton::Left, cx.listener(Self::on_cancel_clicked))
+                        .child("Cancel"),
+                ),
+            )
+    }
+}
+
+impl DateInputDialog {
+    // TUTORIAL: Creating Reusable Input Components
+    // ------------------------------------------
+    // This method demonstrates building a custom input field with:
+    // - Focus tracking and visual feedback
+    // - Cursor positioning and blinking
+    // -Keyboard event handling
+    // -Mouse interaction
+    //
+    // Pattern: Helper methods like this keep render() clean and promote reusability
+    fn editable_input_field(
+        &mut self,
+        label: &'static str,
+        focus_handle: &FocusHandle,
+        value: &str,
+        cursor_pos: usize,
+        caret_visible: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        // Check if this field currently has keyboard focus
+        let is_focused = focus_handle.is_focused(window);
+
+        // TUTORIAL: Implementing Cursor Display
+        // ------------------------------------------
+        // To show a blinking cursor in the text:
+        // 1. Convert string to Vec<char> for easy manipulation
+        // 2. Insert a '|' character at the cursor position
+        // 3. Only show cursor when field is focused AND caret should be visible
+        //
+        // This is a simple text-based cursor. More sophisticated implementations
+        // might use overlay elements or custom rendering.
+        let display_text = if is_focused && caret_visible {
+            let mut chars: Vec<char> = value.chars().collect();
+            let safe_cursor = cursor_pos.min(chars.len()); // Prevent out-of-bounds
+            chars.insert(safe_cursor, '|'); // Insert cursor character
+            chars.into_iter().collect::<String>()
+        } else {
+            value.to_string() // No cursor when not focused or not visible
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .flex_1()
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(0x666666))
+                    .child(label),
+            )
+            .child(
+                div()
+                    .id(label)
+                    .px_2()
+                    .py_1()
+                    .bg(rgb(0xFFFFFF))
+                    .border_1()
+                    .border_color(if is_focused {
+                        rgb(0x007AFF)
+                    } else {
+                        rgb(0xCCCCCC)
+                    })
+                    .rounded(px(4.0))
+                    .cursor_text() // Show text cursor when hovering
+                    // TUTORIAL: Focus Tracking
+                    // ------------------------
+                    // track_focus() associates this element with a FocusHandle.
+                    // This allows the element to receive keyboard events and enables
+                    // is_focused() checks for visual feedback.
+                    .track_focus(focus_handle)
+                    // TUTORIAL: Mouse Event Handling
+                    // ------------------------------
+                    // on_mouse_down() attaches a handler for mouse click events.
+                    // Pattern: Clone handles into the closure to avoid lifetime issues.
+                    .on_mouse_down(MouseButton::Left, {
+                        let focus_handle = focus_handle.clone(); // Clone for move into closure
+                        cx.listener(move |this, _event: &MouseDownEvent, window, cx| {
+                            // Give this field keyboard focus
+                            focus_handle.focus(window);
+
+                            // Set cursor to end of field when clicked
+                            // In a more advanced implementation, you'd calculate the
+                            // click position to place the cursor at the clicked character.
+                        })
+                    }),
+            )
     }
 }
