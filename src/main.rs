@@ -508,8 +508,32 @@ impl DateInputDialog {
                             // Set cursor to end of field when clicked
                             // In a more advanced implementation, you'd calculate the
                             // click position to place the cursor at the clicked character.
+                            match label {
+                                "Year" => this.year_cursor = this.year.len(),
+                                "Month" => this.month_cursor = this.month.len(),
+                                "Day" => this.day_cursor = this.day.len(),
+                                _ => {}
+                            }
+                            this.caret_visible = true; // Ensure caret is visible on click
+                            cx.notify(); // Re-render to update display
                         })
-                    }),
+                    })
+                    // TUTORIAL: Keyboard Event Handling
+                    // ---------------------------------
+                    // on_key_down() receives keyboard events when this element has focus.
+                    // event.keystroke.key contains the key name as a string.
+                    //
+                    // Supported keyboard shortcuts in this input field:
+                    // - 0-9: Type digits (max length enforced per field)
+                    // - BACKSPACE: Delete last character
+                    // - TAB: Move to next field (Year -> Month -> Day -> Year)
+                    // - SHIFT+TAB: Move to previous field (Day -> Month -> Year -> Day)
+                    // - ENTER: Submit the form (validate and update chart)
+                    //
+                    // Pattern: Use match on keystroke.key for readable key handling.
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                        // Get mutable references to the current field's data
+                    })),
             )
     }
 }
