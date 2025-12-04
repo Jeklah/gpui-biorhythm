@@ -533,7 +533,273 @@ impl DateInputDialog {
                     // Pattern: Use match on keystroke.key for readable key handling.
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                         // Get mutable references to the current field's data
-                    })),
+                        let (field_value, cursor) = match label {
+                            "Year" => (&mut this.year, &mut this.year_cursor),
+                            "Month" => (&mut this.month, &mut this.month_cursor),
+                            "Day" => (&mut this.day, &mut this.day_cursor),
+                            _ => return,
+                        };
+
+                        | c
+                        }
+                        key if key.len() == 1 && key.chars().all(|c| c.is_ascii_digit()) => {
+                            // Limit length based on field
+                            let max_length = match label {
+                                "Year" => 4,
+                                "Month" | "Day" => 2,
+                                _ => 4,
+                            };
+                            if field_value.len() < max_len {
+                                field_value.push_str(key);
+                                *cursor = field_value.len();
+                                this.caret_visible = true; // Show caret immediately on input
+                                cx.notify();
+                            }
+                        }
+                        // TUTORAL: Tab Navigation Between Fields
+                        // ------------------------------------------
+                        // TAB moves forward through fields: Year -> Month -> Day -> Year (wraps)
+                        // SHIFT+TAB moves backward: Day -> Month -> Year -> Day (wraps)
+                        // This creates intuitive keyboard navigation without reaching for the
+                        // mouse.
+                        "tab" => {
+                            // Move to next field (forward), wrapping from last to first
+                            match label {
+                                "Year" => this.month_focus.focus(window),
+                                "Month" => this.day_focus.focus(window),
+                                "Day" => this.year_focus.focus(window),
+                                _ => {}
+                            }
+                        }
+                        "shift+tab" => {
+                            // Move to previous field (backward), wrapping from first to last
+                            match label {
+                                "Year" => this.day_focus.focus(window),
+                                "Month" => this.year_focus.focus(window),
+                                "Day" => this.month_focus.focus(window),
+                                _ => {}
+                            }
+                        }
+                        "enter" => {
+                            // Submit the date (validate, update chart, close dialog)
+                            this.submit_date(window, cx);
+                        }
+                        _ => {}
+                    }
+                    cx.stop_propagation();
+                }))
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(rgb(0x000000))
+                        .child(display_text
+                    )
             )
     }
 }
+
+// =======================================================================================
+// BIORHYTHM CHART WINDOW
+// =======================================================================================
+//
+
+struct BiorhythmChart {
+    birthdate: Option<(i32, u32, u32)>,
+    self_handle: Option<WindowHandle<BiorhythmChart>>,
+}
+
+impl BiorhythmChart {
+    fn new() -> Self {
+        Self {
+            birthdate: Some((1990, 1, 1,)),
+            self_handle: None,
+        }
+    }
+
+    fn set_handle(&mut self, handle: WindowHandle<BiorhythmChart>) {
+        self.self_handle = Some(handle);
+    }
+
+    fn update_birthdate(&mut self, year: i32, month: u32, day: u32, cx: &mut Context<Self>) {
+        self.birthdate = Some((year, month, day));
+        cx.notify(); // Trigger re-render to update chart
+    }
+
+    fn on_double_click(&mut self, _event: &MouseDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        // Open the date input dialog and pass this chart window's handle
+        let bounds = Bounds::centered(None, size(px(320.0), px(240.0)), cx);
+        let chart_handle = self.self_handle.clone();
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some(SharedString::from("Enter Birthdate")),
+                    appears_transparent: false,
+                    traffic_light_position: None,
+                }),
+                focus: true,
+                show: true,
+                kind: WindowKind::Normal,
+                is_movable: true,
+                ..Default::default()
+        },
+        move |_, cx| cx.new(|cx| DateInputDialog::new(false, chart_handle, cx)),
+        )
+        .ok();
+    }
+}
+
+impl Render for BiorhythmChart {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (days_since_birth, birthdate_str) = if let Some((year, month, day)) = self.birthdate {
+            (days_between_dates(year, month, day), format!("Birth: {}/{}/{}", month, day, year))
+        } else {
+            (0, "Birthdate not set".to_string())
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(rgb(0xFFFFFF))
+            .key_context("BiorhythmChart")
+            .on_action(cx.listener(|_this, _action: &Quit, _window, cx| {
+                cx.quit();
+            }))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                if event.click_count == 2 {
+                    this.on_double_click(event, window, cx);
+                }
+            }))
+            .child(
+                // Title bar
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(px(40.0))
+                    .px_4()
+                    .border_b_1()
+                    .border_color(rgb(0xE0E0E0))
+                    .child(
+                        div()
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(0x000000))
+                            .child("Biorhythm Chart"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(rgb(0x000000))
+                            .child(birthdate_str),
+                    )
+                )
+                .child(
+                    // Chart area
+                    div()
+                        .flex()
+                        .flex_1()
+                        .p_4()
+                        .child(self.render_chart(days_since_birth))
+                )
+                .child(
+                    // Legend
+                    div()
+                        .flex()
+                        .gap_4()
+                        .justify_center()
+                        .h(px(40.0))
+                        .px_4()
+                        .border_t_1()
+                        .border_color(rgb(0xE0E0E0))
+                        .child(self.legend_item("Physical (23 days)".to_string(), rgb(0xFF0000).into()))
+                        .child(self.legend_item("Emotional (28 days)".to_string(), rgb(0x00AA00).into()))
+                        .child(self.legend_item("Intellectual (33 days)".to_string(), rgb(0x0000FF).into()))
+                    )
+    }
+}
+
+impl BiorhythmChart {
+    fn legend_item(&self, label: String, color: Hsla) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .w(px(16.0))
+                    .h(px(16.0))
+                    .bg(color)
+                    .rounded(px(2.0))
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(rgb(0x333333))
+                    .child(label)
+            )
+    }
+
+    fn render_chart(&self, days_since_birth: i32) -> impl IntoElement {
+        let chart_width = 600.0;
+        let chart_height = 300.0;
+        let days_to_show = 30;
+
+        div()
+            .flex()
+            .relative()
+            .w(px(chart_width))
+            .h(px(chart_height))
+            .bg(rgb(0xF8F8F8))
+            .border_1()
+            .border_color(rgb(0xE0E0E0))
+            .rounded(px(4.0))
+            // Draw center line
+            .child(
+                div()
+                    .absolute()
+                    .left(px(0.0))
+                    .top(px(chart_height / 2.0))
+                    .w(px(chart_width))
+                    .h(px(1.0))
+                    .bg(rgb(0xCCCCCC))
+            )
+            // Draw vertical grid lines
+            .children((0..=days_to_show).map(|day| {
+                let x = (day as f32 / days_to_show as f32) * chart_width;
+                div()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(0.0))
+                    .w(px(1.0))
+                    .h(px(chart_height))
+                    .bg(rgb(0xEEEEEE))
+            }))
+            // Draw biorhythm points
+            .children(self.render_biorhythm_points(days_since_birth, days_to_show, chart_width, chart_height, 23.0, rgb(0xFF0000).into()))
+            .children(self.render_biorhythm_points(days_since_birth, days_to_show, chart_width, chart_height, 28.0, rgb(0x00AA00).into()))
+            .children(self.render_biorhythm_points(days_since_birth, days_to_show, chart_width, chart_height, 33.0, rgb(0x0000FF).into()))
+    }
+
+    fn render_biorhythm_points(&self, days_since_birth: i32, days_to_show: i32, chart_width: f32, chart_height: f32, cycle_length: f64, color: Hsla) -> Vec<impl IntoElement> {
+        (0..=days_to_show)
+            .map(|day_offset| {
+                let current_day = days_since_birth + day_offset;
+                let value = calculate_biorhythm(current_day, cycle_length);
+                let x = (day_offset as f32 / days_to_show as f32) * chart_width;
+                let y = chart_height / 2.0 - (value as f32 * chart_height / 2.5);
+
+                div()
+                    .absolute()
+                    .left(px(x - 3.0))
+                    .top(px(y - 3.0))
+                    .w(px(6.0))
+                    .h(px(6.0))
+                    .bg(color)
+                    .rounded(px(3.0))
+            })
+            .collect()
+    }
+}
+
