@@ -213,7 +213,7 @@ impl DateInputDialog {
 
     fn submit_date(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Validate the date
-        if !self.validate_date() {
+        if self.validate_date() {
             // Parse the validated date
             let year = self.year.parse::<i32>().unwrap();
             let month = self.month.parse::<u32>().unwrap();
@@ -306,41 +306,6 @@ impl Render for DateInputDialog {
         let year_value = self.year.clone();
         let month_value = self.month.clone();
         let day_value = self.day.clone();
-        let year_focus = self.year_focus.clone();
-        let month_focus = self.month_focus.clone();
-        let day_focus = self.day_focus.clone();
-        let year_cursor = self.year_cursor;
-        let month_cursor = self.month_cursor;
-        let day_cursor = self.day_cursor;
-
-        // Create the input fields using our helper method
-        let year_field = self.editable_input_field(
-            "Year",
-            &year_focus,
-            &year_value,
-            year_cursor,
-            caret_visible,
-            window,
-            cx,
-        );
-        let month_field = self.editable_input_field(
-            "Month",
-            &month_focus,
-            &month_value,
-            month_cursor,
-            caret_visible,
-            window,
-            cx,
-        );
-        let day_field = self.editable_input_field(
-            "Day",
-            &day_focus,
-            &day_value,
-            day_cursor,
-            caret_visible,
-            window,
-            cx,
-        );
 
         // TUTORIAL: Building UI with Elements
         // ------------------------------------------
@@ -388,37 +353,82 @@ impl Render for DateInputDialog {
                 div()
                     .flex()
                     .gap_2()
-                    .child(year_field)
-                    .child(month_field)
-                    .child(day_field),
+                    .child(self.editable_input_field(
+                        "Year",
+                        &self.year_focus.clone(),
+                        &year_value,
+                        self.year_cursor,
+                        caret_visible,
+                        window,
+                        cx,
+                    ))
+                    .child(self.editable_input_field(
+                        "Month",
+                        &self.month_focus.clone(),
+                        &month_value,
+                        self.month_cursor,
+                        caret_visible,
+                        window,
+                        cx,
+                    ))
+                    .child(self.editable_input_field(
+                        "Day",
+                        &self.day_focus.clone(),
+                        &day_value,
+                        self.day_cursor,
+                        caret_visible,
+                        window,
+                        cx,
+                    )),
             )
             .when_some(self.validation_error.clone(), |el, error| {
                 el.child(
                     div()
-                        .text_size(px(13.0))
+                        .text_size(px(12.0))
                         .text_color(rgb(0xCC0000))
                         .child(error),
                 )
             })
             .child(
-                div().flex().gap_3().justify_end().w_full().child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .px_6()
-                        .h(px(32.0))
-                        .bg(rgb(0xFFFFFF))
-                        .text_color(rgb(0x000000))
-                        .text_size(px(13.0))
-                        .rounded(px(6.0))
-                        .border_1()
-                        .border_color(rgb(0xB8B8B8))
-                        .cursor_pointer()
-                        .hover(|style| style.bg(rgb(0xF8F8F8)))
-                        .on_mouse_up(MouseButton::Left, cx.listener(Self::on_cancel_clicked))
-                        .child("Cancel"),
-                ),
+                div()
+                    .flex()
+                    .gap_3()
+                    .justify_end()
+                    .w_full()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .px_6()
+                            .h(px(32.0))
+                            .bg(rgb(0xFFFFFF))
+                            .text_color(rgb(0x000000))
+                            .text_size(px(13.0))
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(rgb(0xB8B8B8))
+                            .cursor_pointer()
+                            .hover(|style| style.bg(rgb(0xF8F8F8)))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_cancel_clicked))
+                            .child("Cancel"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .px_6()
+                            .h(px(32.0))
+                            .bg(rgb(0x007AFF))
+                            .text_color(rgb(0xFFFFFF))
+                            .text_size(px(13.0))
+                            .rounded(px(6.0))
+                            .cursor_pointer()
+                            .hover(|style| style.bg(rgb(0x0068DB)))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_ok_clicked))
+                            .child("Ok"),
+                    ),
             )
     }
 }
@@ -464,6 +474,8 @@ impl DateInputDialog {
             value.to_string() // No cursor when not focused or not visible
         };
 
+        let focus_handle_for_mouse = focus_handle.clone();
+
         div()
             .flex()
             .flex_col()
@@ -494,30 +506,23 @@ impl DateInputDialog {
                     // track_focus() associates this element with a FocusHandle.
                     // This allows the element to receive keyboard events and enables
                     // is_focused() checks for visual feedback.
-                    .track_focus(focus_handle)
+                    .track_focus(&focus_handle)
                     // TUTORIAL: Mouse Event Handling
                     // ------------------------------
                     // on_mouse_down() attaches a handler for mouse click events.
                     // Pattern: Clone handles into the closure to avoid lifetime issues.
-                    .on_mouse_down(MouseButton::Left, {
-                        let focus_handle = focus_handle.clone(); // Clone for move into closure
-                        cx.listener(move |this, _event: &MouseDownEvent, window, cx| {
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        move |_event: &MouseDownEvent, window, cx| {
                             // Give this field keyboard focus
-                            focus_handle.focus(window);
+                            focus_handle_for_mouse.focus(window);
 
                             // Set cursor to end of field when clicked
                             // In a more advanced implementation, you'd calculate the
                             // click position to place the cursor at the clicked character.
-                            match label {
-                                "Year" => this.year_cursor = this.year.len(),
-                                "Month" => this.month_cursor = this.month.len(),
-                                "Day" => this.day_cursor = this.day.len(),
-                                _ => {}
-                            }
-                            this.caret_visible = true; // Ensure caret is visible on click
-                            cx.notify(); // Re-render to update display
-                        })
-                    })
+                            cx.stop_propagation();
+                        },
+                    )
                     // TUTORIAL: Keyboard Event Handling
                     // ---------------------------------
                     // on_key_down() receives keyboard events when this element has focus.
@@ -540,60 +545,68 @@ impl DateInputDialog {
                             _ => return,
                         };
 
-                        | c
-                        }
-                        key if key.len() == 1 && key.chars().all(|c| c.is_ascii_digit()) => {
-                            // Limit length based on field
-                            let max_length = match label {
-                                "Year" => 4,
-                                "Month" | "Day" => 2,
-                                _ => 4,
-                            };
-                            if field_value.len() < max_len {
-                                field_value.push_str(key);
-                                *cursor = field_value.len();
-                                this.caret_visible = true; // Show caret immediately on input
-                                cx.notify();
+                        // Handle different key presses
+                        match event.keystroke.key.as_str() {
+                            "backspace" => {
+                                if *cursor > 0 && !field_value.is_empty() {
+                                    field_value.pop();
+                                    *cursor = field_value.len();
+                                    this.caret_visible = true;
+                                    cx.notify();
+                                }
                             }
-                        }
-                        // TUTORAL: Tab Navigation Between Fields
-                        // ------------------------------------------
-                        // TAB moves forward through fields: Year -> Month -> Day -> Year (wraps)
-                        // SHIFT+TAB moves backward: Day -> Month -> Year -> Day (wraps)
-                        // This creates intuitive keyboard navigation without reaching for the
-                        // mouse.
-                        "tab" => {
-                            // Move to next field (forward), wrapping from last to first
-                            match label {
-                                "Year" => this.month_focus.focus(window),
-                                "Month" => this.day_focus.focus(window),
-                                "Day" => this.year_focus.focus(window),
-                                _ => {}
+                            key if key.len() == 1 && key.chars().all(|c| c.is_ascii_digit()) => {
+                                // Limit length based on field
+                                let max_length = match label {
+                                    "Year" => 4,
+                                    "Month" | "Day" => 2,
+                                    _ => 4,
+                                };
+                                if field_value.len() < max_length {
+                                    field_value.push_str(key);
+                                    *cursor = field_value.len();
+                                    this.caret_visible = true; // Show caret immediately on input
+                                    cx.notify();
+                                }
                             }
-                        }
-                        "shift+tab" => {
-                            // Move to previous field (backward), wrapping from first to last
-                            match label {
-                                "Year" => this.day_focus.focus(window),
-                                "Month" => this.year_focus.focus(window),
-                                "Day" => this.month_focus.focus(window),
-                                _ => {}
+                            // TUTORAL: Tab Navigation Between Fields
+                            // ------------------------------------------
+                            // TAB moves forward through fields: Year -> Month -> Day -> Year (wraps)
+                            // SHIFT+TAB moves backward: Day -> Month -> Year -> Day (wraps)
+                            // This creates intuitive keyboard navigation without reaching for the
+                            // mouse.
+                            "tab" => {
+                                // Move to next field (forward), wrapping from last to first
+                                match label {
+                                    "Year" => this.month_focus.focus(window),
+                                    "Month" => this.day_focus.focus(window),
+                                    "Day" => this.year_focus.focus(window),
+                                    _ => {}
+                                }
                             }
+                            "shift+tab" => {
+                                // Move to previous field (backward), wrapping from first to last
+                                match label {
+                                    "Year" => this.day_focus.focus(window),
+                                    "Month" => this.year_focus.focus(window),
+                                    "Day" => this.month_focus.focus(window),
+                                    _ => {}
+                                }
+                            }
+                            "enter" => {
+                                // Submit the date (validate, update chart, close dialog)
+                                this.submit_date(window, cx);
+                            }
+                            _ => {}
                         }
-                        "enter" => {
-                            // Submit the date (validate, update chart, close dialog)
-                            this.submit_date(window, cx);
-                        }
-                        _ => {}
-                    }
-                    cx.stop_propagation();
-                }))
-                .child(
-                    div()
-                        .text_size(px(13.0))
-                        .text_color(rgb(0x000000))
-                        .child(display_text
-                    )
+                        cx.stop_propagation();
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(rgb(0x000000))
+                            .child(display_text),
+                    ),
             )
     }
 }
@@ -611,7 +624,7 @@ struct BiorhythmChart {
 impl BiorhythmChart {
     fn new() -> Self {
         Self {
-            birthdate: Some((1990, 1, 1,)),
+            birthdate: Some((1990, 1, 1)),
             self_handle: None,
         }
     }
@@ -625,7 +638,12 @@ impl BiorhythmChart {
         cx.notify(); // Trigger re-render to update chart
     }
 
-    fn on_double_click(&mut self, _event: &MouseDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    fn on_double_click(
+        &mut self,
+        _event: &MouseDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Open the date input dialog and pass this chart window's handle
         let bounds = Bounds::centered(None, size(px(320.0), px(240.0)), cx);
         let chart_handle = self.self_handle.clone();
@@ -642,8 +660,8 @@ impl BiorhythmChart {
                 kind: WindowKind::Normal,
                 is_movable: true,
                 ..Default::default()
-        },
-        move |_, cx| cx.new(|cx| DateInputDialog::new(false, chart_handle, cx)),
+            },
+            move |_, cx| cx.new(|cx| DateInputDialog::new(false, chart_handle, cx)),
         )
         .ok();
     }
@@ -652,7 +670,10 @@ impl BiorhythmChart {
 impl Render for BiorhythmChart {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (days_since_birth, birthdate_str) = if let Some((year, month, day)) = self.birthdate {
-            (days_between_dates(year, month, day), format!("Birth: {}/{}/{}", month, day, year))
+            (
+                days_between_dates(year, month, day),
+                format!("Birth: {}/{}/{}", month, day, year),
+            )
         } else {
             (0, "Birthdate not set".to_string())
         };
@@ -666,11 +687,14 @@ impl Render for BiorhythmChart {
             .on_action(cx.listener(|_this, _action: &Quit, _window, cx| {
                 cx.quit();
             }))
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                if event.click_count == 2 {
-                    this.on_double_click(event, window, cx);
-                }
-            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    if event.click_count == 2 {
+                        this.on_double_click(event, window, cx);
+                    }
+                }),
+            )
             .child(
                 // Title bar
                 div()
@@ -693,30 +717,37 @@ impl Render for BiorhythmChart {
                             .text_size(px(12.0))
                             .text_color(rgb(0x000000))
                             .child(birthdate_str),
+                    ),
+            )
+            .child(
+                // Chart area
+                div()
+                    .flex()
+                    .flex_1()
+                    .p_4()
+                    .child(self.render_chart(days_since_birth)),
+            )
+            .child(
+                // Legend
+                div()
+                    .flex()
+                    .gap_4()
+                    .justify_center()
+                    .h(px(40.0))
+                    .px_4()
+                    .border_t_1()
+                    .border_color(rgb(0xE0E0E0))
+                    .child(self.legend_item("Physical (23 days)".to_string(), rgb(0xFF0000).into()))
+                    .child(
+                        self.legend_item("Emotional (28 days)".to_string(), rgb(0x00AA00).into()),
                     )
-                )
-                .child(
-                    // Chart area
-                    div()
-                        .flex()
-                        .flex_1()
-                        .p_4()
-                        .child(self.render_chart(days_since_birth))
-                )
-                .child(
-                    // Legend
-                    div()
-                        .flex()
-                        .gap_4()
-                        .justify_center()
-                        .h(px(40.0))
-                        .px_4()
-                        .border_t_1()
-                        .border_color(rgb(0xE0E0E0))
-                        .child(self.legend_item("Physical (23 days)".to_string(), rgb(0xFF0000).into()))
-                        .child(self.legend_item("Emotional (28 days)".to_string(), rgb(0x00AA00).into()))
-                        .child(self.legend_item("Intellectual (33 days)".to_string(), rgb(0x0000FF).into()))
-                    )
+                    .child(
+                        self.legend_item(
+                            "Intellectual (33 days)".to_string(),
+                            rgb(0x0000FF).into(),
+                        ),
+                    ),
+            )
     }
 }
 
@@ -726,18 +757,12 @@ impl BiorhythmChart {
             .flex()
             .items_center()
             .gap_2()
-            .child(
-                div()
-                    .w(px(16.0))
-                    .h(px(16.0))
-                    .bg(color)
-                    .rounded(px(2.0))
-            )
+            .child(div().w(px(16.0)).h(px(16.0)).bg(color).rounded(px(2.0)))
             .child(
                 div()
                     .text_size(px(12.0))
                     .text_color(rgb(0x333333))
-                    .child(label)
+                    .child(label),
             )
     }
 
@@ -763,7 +788,7 @@ impl BiorhythmChart {
                     .top(px(chart_height / 2.0))
                     .w(px(chart_width))
                     .h(px(1.0))
-                    .bg(rgb(0xCCCCCC))
+                    .bg(rgb(0xCCCCCC)),
             )
             // Draw vertical grid lines
             .children((0..=days_to_show).map(|day| {
@@ -777,12 +802,41 @@ impl BiorhythmChart {
                     .bg(rgb(0xEEEEEE))
             }))
             // Draw biorhythm points
-            .children(self.render_biorhythm_points(days_since_birth, days_to_show, chart_width, chart_height, 23.0, rgb(0xFF0000).into()))
-            .children(self.render_biorhythm_points(days_since_birth, days_to_show, chart_width, chart_height, 28.0, rgb(0x00AA00).into()))
-            .children(self.render_biorhythm_points(days_since_birth, days_to_show, chart_width, chart_height, 33.0, rgb(0x0000FF).into()))
+            .children(self.render_biorhythm_points(
+                days_since_birth,
+                days_to_show,
+                chart_width,
+                chart_height,
+                23.0,
+                rgb(0xFF0000).into(),
+            ))
+            .children(self.render_biorhythm_points(
+                days_since_birth,
+                days_to_show,
+                chart_width,
+                chart_height,
+                28.0,
+                rgb(0x00AA00).into(),
+            ))
+            .children(self.render_biorhythm_points(
+                days_since_birth,
+                days_to_show,
+                chart_width,
+                chart_height,
+                33.0,
+                rgb(0x0000FF).into(),
+            ))
     }
 
-    fn render_biorhythm_points(&self, days_since_birth: i32, days_to_show: i32, chart_width: f32, chart_height: f32, cycle_length: f64, color: Hsla) -> Vec<impl IntoElement> {
+    fn render_biorhythm_points(
+        &self,
+        days_since_birth: i32,
+        days_to_show: i32,
+        chart_width: f32,
+        chart_height: f32,
+        cycle_length: f64,
+        color: Hsla,
+    ) -> Vec<impl IntoElement> {
         (0..=days_to_show)
             .map(|day_offset| {
                 let current_day = days_since_birth + day_offset;
@@ -803,3 +857,124 @@ impl BiorhythmChart {
     }
 }
 
+// =======================================================================================
+// MAIN FUNCTION
+// =======================================================================================
+//
+// TUTORIAL: Application Entry Point
+// ------------------------------------------
+// The main function initilaizes GPUI and creates the initial window.
+// The application::new().run() method starts the event loop and runs until quit.
+
+fn main() {
+    // TUTORIAL: Application::new().run() and Application Lifecycle
+    // ------------------------------------------
+    // Application::new().run() is the entry point for GPUI applications. It:
+    // 1. Initalizes the GPUI runtime and platform layer
+    // 2. Sets up the event loop#
+    // 3. Calls the provided closure to set up initial state
+    // 4. Runs the event loop until cx.quit() is called
+    //
+    // The closure receives an AppContext which is used to:
+    // - Open windows
+    // - Register global actions and handlers
+    // - Manage app-level state
+    Application::new().run(move |cx: &mut App| {
+        // TUTORIAL: Registering Global Actions
+        // ------------------------------------------
+        // on action() makes an action available throughout the app.
+        // The handler receives the action and an AppContext.
+        // This is used for app-level commands like quit.
+        cx.on_action(quit);
+
+        // TUTORIAL: Binding Actions to Keyboard Shortcuts
+        // ------------------------------------------
+        // bind_keys() maps keyboard shortcuts to actions.
+        // Multiple shortcuts can map to the same action.
+        // Platform-specific modifiers (cmd on macOS, ctrl on Windows/Linux)
+        // can be specified with Modifers.
+        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+
+        // TUTORIAL: Creating Windows
+        // ------------------------------------------
+        // open_window() creates a new window and returns a WindowHandle.
+        // WindowOptions configures window properties:
+        // - window_bounds: Initial size and position
+        // - titlebar: Window title and appearance
+        // - focus: Whether window should gain focus
+        // - show: Whether window should be visible
+        // - kind: Window type (Normal, Popup, etc).
+        //
+        // First, create and open the chart window
+        let chart_window_handle = cx
+            .open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                        None,
+                        size(px(800.0), px(600.0)),
+                        cx,
+                    ))),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some(SharedString::from("Biorhythm Chart")),
+                        appears_transparent: false,
+                        traffic_light_position: None,
+                    }),
+                    focus: false, // Don't focus yet, we want the dialog to have focus
+                    show: true,
+                    kind: WindowKind::Normal,
+                    is_movable: true,
+                    ..Default::default()
+                },
+                |_, cx| {
+                    // TUTORIAL: Entity Creation with cx.new()
+                    // ------------------------------------------
+                    // cx.new() creates a new entity and returns a handle to it.
+                    // The closure receives a Context<T> for the new entity.
+                    // This is where you call the entity's constructor.
+                    cx.new(|_cx| BiorhythmChart::new())
+                },
+            )
+            .unwrap();
+
+        // TUTORIAL: Updating Entities via WindowHandle
+        // ------------------------------------------
+        // WindowHandle::update() allows you to modify the entity in a window.
+        // It takes a closure that receives:
+        // - &mut T: Mutable reference to the entity
+        // - &mut Window: Mutable reference to the window
+        // - &mut Context<T>: Context for the entity
+        //
+        // This is how cross-window communication works: one window can update another
+        chart_window_handle
+            .update(cx, |chart, _window, _cx| {
+                chart.set_handle(chart_window_handle.clone());
+            })
+            .ok();
+
+        // Now create and open the initial date input dialog
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(320.0), px(240.0)),
+                    cx,
+                ))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some(SharedString::from("Enter Birthdate")),
+                    appears_transparent: false,
+                    traffic_light_position: None,
+                }),
+                focus: true,
+                show: true,
+                kind: WindowKind::Normal,
+                is_movable: true,
+                ..Default::default()
+            },
+            move |_, cx| {
+                // Pass true for is_initial and the chart window handle
+                cx.new(|cx| DateInputDialog::new(true, Some(chart_window_handle), cx))
+            },
+        )
+        .ok();
+    })
+}
